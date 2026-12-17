@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public academic profile for student, teacher, parent, or admin without PII",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Public display name" },
+        "role": { "type": "string", "enum": ["student", "teacher", "parent"] },
+        "subject": { "type": "string", "description": "Primary teaching or study subject" },
+        "gradeLevel": { "type": "string", "description": "Grade level or specialty" },
+        "bio": { "type": "string", "description": "Short bio" },
+        "studentCode": { "type": "string", "description": "Unique code for parent linking" },
+        "linkedStudentUid": { "type": "string", "description": "Linked student UID for parent accounts" },
+        "points": { "type": "integer", "description": "Total global leaderboard points" },
+        "streakDays": { "type": "integer", "description": "Study streak days" },
+        "quizzesCompleted": { "type": "integer", "description": "Completed quizzes count" },
+        "attendanceCount": { "type": "integer", "description": "Live sessions attended" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "displayName", "role", "points", "streakDays", "quizzesCompleted", "attendanceCount", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII and private account metadata for owner or admin only",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Teacher live course and WhatsApp-style study group",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "description": { "type": "string" },
+        "freeVolunteer": { "type": "boolean" },
+        "sessionPrice": { "type": "number" },
+        "monthlyPrice": { "type": "number" },
+        "scheduleText": { "type": "string" },
+        "nextLiveTitle": { "type": "string" },
+        "nextLiveAtText": { "type": "string" },
+        "liveActive": { "type": "boolean" },
+        "liveStreamUrl": { "type": "string" },
+        "memberCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "teacherName", "title", "subject", "gradeLevel", "description", "freeVolunteer", "sessionPrice", "monthlyPrice", "scheduleText", "nextLiveTitle", "nextLiveAtText", "liveActive", "liveStreamUrl", "memberCount", "status", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Message inside a teacher's WhatsApp-style study group",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "courseTeacherId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["teacher", "student", "admin"] },
+        "messageType": { "type": "string", "enum": ["text", "video_recording", "study_link", "live_alert"] },
+        "text": { "type": "string" },
+        "attachmentTitle": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["active"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseTeacherId", "senderId", "senderName", "senderRole", "messageType", "text", "status", "createdAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Student subscription to a teacher course (free, per-session, or monthly)",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "planType": { "type": "string", "enum": ["free", "per_session", "monthly"] },
+        "paidAmount": { "type": "number" },
+        "platformFee": { "type": "number" },
+        "teacherNet": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "teacherId", "teacherName", "courseId", "courseTitle", "subject", "planType", "paidAmount", "platformFee", "teacherNet", "status", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable financial ledger recording 30% platform commission and 70% teacher payout",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "courseId": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "planType": { "type": "string", "enum": ["per_session", "monthly"] },
+        "grossAmount": { "type": "number" },
+        "platformCommission": { "type": "number" },
+        "teacherPayout": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "teacherId", "teacherName", "courseId", "courseTitle", "planType", "grossAmount", "platformCommission", "teacherPayout", "status", "createdAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Subject quiz and prize contest created by teacher",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "subject": { "type": "string" },
+        "title": { "type": "string" },
+        "prizeTitle": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "questionsCount": { "type": "integer" },
+        "questions": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "teacherId", "teacherName", "subject", "title", "prizeTitle", "durationMinutes", "questionsCount", "questions", "status", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed student quiz result used for global and per-subject rankings",
+      "type": "object",
+      "properties": {
+        "quizId": { "type": "string" },
+        "quizTitle": { "type": "string" },
+        "courseId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "subject": { "type": "string" },
+        "score": { "type": "integer" },
+        "maxScore": { "type": "integer" },
+        "pointsEarned": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["quizId", "quizTitle", "courseId", "teacherId", "studentId", "studentName", "subject", "score", "maxScore", "pointsEarned", "status", "createdAt"]
+    },
+    "Competition": {
+      "title": "Competition",
+      "description": "Active student competition with academic prizes",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "prizeDescription": { "type": "string" },
+        "deadlineText": { "type": "string" },
+        "minPointsRequired": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subject", "prizeDescription", "deadlineText", "minPointsRequired", "createdBy", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public academic profiles for teachers, students, and parents"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII document"
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Teacher live courses and study groups"
+    },
+    "/courses/{courseId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "WhatsApp-style group chat messages, video recordings, and live notices"
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Student enrollments per session, monthly, or free"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Payment ledger with 30% platform cut and 70% teacher payout"
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Subject quizzes and competitions"
+    },
+    "/quiz_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Quiz results for global and subject leaderboards"
+    },
+    "/competitions/{competitionId}": {
+      "schema": { "$ref": "#/entities/Competition" },
+      "description": "Student competitions and prizes"
+    }
+  }
+}

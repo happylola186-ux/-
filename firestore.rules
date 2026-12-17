@@ -1,0 +1,416 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == 'amm765459@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveTeacher() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['student', 'teacher', 'parent'] &&
+             data.subject is string && data.subject.size() <= 60 &&
+             data.gradeLevel is string && data.gradeLevel.size() <= 60 &&
+             data.bio is string && data.bio.size() <= 300 &&
+             data.studentCode is string && data.studentCode.size() <= 24 &&
+             data.linkedStudentUid is string && data.linkedStudentUid.size() <= 128 &&
+             data.points is int && data.points >= 0 && data.points <= 10000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.quizzesCompleted is int && data.quizzesCompleted >= 0 && data.quizzesCompleted <= 100000 &&
+             data.attendanceCount is int && data.attendanceCount >= 0 && data.attendanceCount <= 100000 &&
+             data.status in ['active', 'suspended'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCourse(data) {
+      return data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.gradeLevel is string && data.gradeLevel.size() <= 60 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.freeVolunteer is bool &&
+             (data.sessionPrice is number) && data.sessionPrice >= 0 && data.sessionPrice <= 50000 &&
+             (data.monthlyPrice is number) && data.monthlyPrice >= 0 && data.monthlyPrice <= 100000 &&
+             data.scheduleText is string && data.scheduleText.size() <= 160 &&
+             data.nextLiveTitle is string && data.nextLiveTitle.size() <= 160 &&
+             data.nextLiveAtText is string && data.nextLiveAtText.size() <= 120 &&
+             data.liveActive is bool &&
+             data.liveStreamUrl is string && data.liveStreamUrl.size() <= 500 &&
+             data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 1000000 &&
+             data.status in ['active', 'archived'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroupMessage(data) {
+      return data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+             data.courseTeacherId is string && data.courseTeacherId.size() >= 1 && data.courseTeacherId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['teacher', 'student', 'admin'] &&
+             data.messageType in ['text', 'video_recording', 'study_link', 'live_alert'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             (!('attachmentTitle' in data) || (data.attachmentTitle is string && data.attachmentTitle.size() <= 160)) &&
+             (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 500)) &&
+             data.status == 'active' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidEnrollment(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+             data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.planType in ['free', 'per_session', 'monthly'] &&
+             (data.paidAmount is number) && data.paidAmount >= 0 && data.paidAmount <= 100000 &&
+             (data.platformFee is number) && data.platformFee >= 0 && data.platformFee <= 100000 &&
+             (data.teacherNet is number) && data.teacherNet >= 0 && data.teacherNet <= 100000 &&
+             data.status in ['active', 'cancelled'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+             data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 120 &&
+             data.planType in ['per_session', 'monthly'] &&
+             (data.grossAmount is number) && data.grossAmount > 0 && data.grossAmount <= 100000 &&
+             (data.platformCommission is number) && data.platformCommission >= 0 && data.platformCommission <= data.grossAmount &&
+             (data.teacherPayout is number) && data.teacherPayout >= 0 && data.teacherPayout <= data.grossAmount &&
+             data.status in ['completed', 'refunded'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidQuiz(data) {
+      return data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.prizeTitle is string && data.prizeTitle.size() <= 160 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 180 &&
+             data.questionsCount is int && data.questionsCount >= 1 && data.questionsCount <= 20 &&
+             data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 20 &&
+             data.status in ['active', 'closed'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.quizId is string && data.quizId.size() >= 1 && data.quizId.size() <= 128 &&
+             data.quizTitle is string && data.quizTitle.size() >= 1 && data.quizTitle.size() <= 140 &&
+             data.courseId is string && data.courseId.size() >= 1 && data.courseId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.score is int && data.score >= 0 && data.score <= 20 &&
+             data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 20 &&
+             data.pointsEarned is int && data.pointsEarned >= 0 && data.pointsEarned <= 1000 &&
+             data.status == 'completed' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCompetition(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.prizeDescription is string && data.prizeDescription.size() >= 2 && data.prizeDescription.size() <= 240 &&
+             data.deadlineText is string && data.deadlineText.size() <= 100 &&
+             data.minPointsRequired is int && data.minPointsRequired >= 0 && data.minPointsRequired <= 1000000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.status in ['active', 'ended'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isAdmin() || request.auth.uid == userId || existing().status == 'active');
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid || resource.data.status == 'active');
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().points == 0 &&
+                       incoming().quizzesCompleted == 0 &&
+                       incoming().attendanceCount == 0 &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'subject', 'gradeLevel', 'bio', 'studentCode', 'linkedStudentUid', 'points', 'streakDays', 'quizzesCompleted', 'attendanceCount', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'role', 'subject', 'gradeLevel', 'bio', 'studentCode', 'linkedStudentUid', 'points', 'streakDays', 'quizzesCompleted', 'attendanceCount', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          request.auth.uid == userId &&
+          existing().status == 'active' &&
+          incoming().userId == existing().userId &&
+          incoming().role == existing().role &&
+          incoming().status == existing().status &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Profile edit action
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'subject', 'gradeLevel', 'bio', 'linkedStudentUid', 'updatedAt']) ||
+            // Quiz / attendance progress update action (bounded increment only)
+            (
+              incoming().points >= existing().points &&
+              incoming().points <= existing().points + 1000 &&
+              incoming().quizzesCompleted >= existing().quizzesCompleted &&
+              incoming().attendanceCount >= existing().attendanceCount &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['points', 'streakDays', 'quizzesCompleted', 'attendanceCount', 'updatedAt'])
+            )
+          )
+        )
+      );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'createdAt', 'updatedAt']) &&
+                         isValidUserPrivateInfo(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidUserPrivateInfo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    match /courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId) && (isAdmin() || existing().status == 'active' || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'active' || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(courseId) &&
+                       isValidCourse(incoming()) &&
+                       incoming().teacherId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().memberCount == 0 &&
+                       incoming().keys().hasAll(['teacherId', 'teacherName', 'title', 'subject', 'gradeLevel', 'description', 'freeVolunteer', 'sessionPrice', 'monthlyPrice', 'scheduleText', 'nextLiveTitle', 'nextLiveAtText', 'liveActive', 'liveStreamUrl', 'memberCount', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['teacherId', 'teacherName', 'title', 'subject', 'gradeLevel', 'description', 'freeVolunteer', 'sessionPrice', 'monthlyPrice', 'scheduleText', 'nextLiveTitle', 'nextLiveAtText', 'liveActive', 'liveStreamUrl', 'memberCount', 'status', 'createdAt', 'updatedAt']) &&
+                       (isActiveTeacher() || isAdmin());
+
+      allow update: if isSignedIn() && isValidId(courseId) && isValidCourse(incoming()) && (
+        isAdmin() ||
+        (
+          existing().teacherId == request.auth.uid &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'gradeLevel', 'description', 'freeVolunteer', 'sessionPrice', 'monthlyPrice', 'scheduleText', 'nextLiveTitle', 'nextLiveAtText', 'liveActive', 'liveStreamUrl', 'status', 'updatedAt'])
+        ) ||
+        (
+          incoming().teacherId == existing().teacherId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().memberCount >= existing().memberCount &&
+          incoming().memberCount <= existing().memberCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isSignedIn() && isValidId(courseId) && (isAdmin() || existing().teacherId == request.auth.uid);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(courseId) && isValidId(messageId) && (isAdmin() || existing().status == 'active');
+        allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'active');
+
+        allow create: if isSignedIn() &&
+                         isValidId(courseId) &&
+                         isValidId(messageId) &&
+                         isValidGroupMessage(incoming()) &&
+                         incoming().courseId == courseId &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().status == 'active' &&
+                         incoming().keys().hasAll(['courseId', 'courseTeacherId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['courseId', 'courseTeacherId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentTitle', 'attachmentUrl', 'status', 'createdAt']) &&
+                         exists(/databases/$(database)/documents/courses/$(courseId)) &&
+                         (
+                           incoming().messageType == 'text' ||
+                           get(/databases/$(database)/documents/courses/$(courseId)).data.teacherId == request.auth.uid ||
+                           isAdmin()
+                         );
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(courseId) && isValidId(messageId) && (
+          isAdmin() || existing().senderId == request.auth.uid || existing().courseTeacherId == request.auth.uid
+        );
+      }
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow get: if isSignedIn() && isValidId(enrollmentId) && (isAdmin() || existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.studentId == request.auth.uid || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(enrollmentId) &&
+                       isValidEnrollment(incoming()) &&
+                       incoming().studentId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll(['studentId', 'studentName', 'teacherId', 'teacherName', 'courseId', 'courseTitle', 'subject', 'planType', 'paidAmount', 'platformFee', 'teacherNet', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'studentName', 'teacherId', 'teacherName', 'courseId', 'courseTitle', 'subject', 'planType', 'paidAmount', 'platformFee', 'teacherNet', 'status', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+
+      allow update: if isSignedIn() && isValidId(enrollmentId) && isValidEnrollment(incoming()) && (
+        isAdmin() ||
+        (
+          existing().studentId == request.auth.uid &&
+          incoming().studentId == existing().studentId &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().courseId == existing().courseId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['planType', 'paidAmount', 'platformFee', 'teacherNet', 'status', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isAdmin() && isValidId(enrollmentId);
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && (isAdmin() || existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.studentId == request.auth.uid || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(transactionId) &&
+                       isValidTransaction(incoming()) &&
+                       incoming().studentId == request.auth.uid &&
+                       incoming().status == 'completed' &&
+                       incoming().keys().hasAll(['studentId', 'studentName', 'teacherId', 'teacherName', 'courseId', 'courseTitle', 'planType', 'grossAmount', 'platformCommission', 'teacherPayout', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'studentName', 'teacherId', 'teacherName', 'courseId', 'courseTitle', 'planType', 'grossAmount', 'platformCommission', 'teacherPayout', 'status', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+
+      allow update: if isAdmin() && isValidId(transactionId) && isValidTransaction(incoming());
+      allow delete: if isAdmin() && isValidId(transactionId);
+    }
+
+    match /quizzes/{quizId} {
+      allow get: if isSignedIn() && isValidId(quizId) && (isAdmin() || existing().status == 'active' || existing().teacherId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'active' || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(quizId) &&
+                       isValidQuiz(incoming()) &&
+                       incoming().teacherId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll(['courseId', 'teacherId', 'teacherName', 'subject', 'title', 'prizeTitle', 'durationMinutes', 'questionsCount', 'questions', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['courseId', 'teacherId', 'teacherName', 'subject', 'title', 'prizeTitle', 'durationMinutes', 'questionsCount', 'questions', 'status', 'createdAt', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+
+      allow update: if isSignedIn() && isValidId(quizId) && isValidQuiz(incoming()) && (
+        isAdmin() ||
+        (
+          existing().teacherId == request.auth.uid &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().courseId == existing().courseId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'prizeTitle', 'durationMinutes', 'status', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isSignedIn() && isValidId(quizId) && (isAdmin() || existing().teacherId == request.auth.uid);
+    }
+
+    match /quiz_attempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && (isAdmin() || existing().status == 'completed' || existing().studentId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'completed' || resource.data.studentId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(attemptId) &&
+                       isValidQuizAttempt(incoming()) &&
+                       incoming().studentId == request.auth.uid &&
+                       incoming().status == 'completed' &&
+                       incoming().keys().hasAll(['quizId', 'quizTitle', 'courseId', 'teacherId', 'studentId', 'studentName', 'subject', 'score', 'maxScore', 'pointsEarned', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['quizId', 'quizTitle', 'courseId', 'teacherId', 'studentId', 'studentName', 'subject', 'score', 'maxScore', 'pointsEarned', 'status', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/quizzes/$(incoming().quizId));
+
+      allow update: if isAdmin() && isValidId(attemptId) && isValidQuizAttempt(incoming());
+      allow delete: if isAdmin() && isValidId(attemptId);
+    }
+
+    match /competitions/{competitionId} {
+      allow get: if isSignedIn() && isValidId(competitionId) && (isAdmin() || existing().status == 'active');
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'active');
+
+      allow create: if isSignedIn() &&
+                       isValidId(competitionId) &&
+                       isValidCompetition(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().keys().hasAll(['title', 'subject', 'prizeDescription', 'deadlineText', 'minPointsRequired', 'createdBy', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'subject', 'prizeDescription', 'deadlineText', 'minPointsRequired', 'createdBy', 'status', 'createdAt']) &&
+                       (isActiveTeacher() || isAdmin());
+
+      allow update: if isAdmin() && isValidId(competitionId) && isValidCompetition(incoming());
+      allow delete: if isAdmin() && isValidId(competitionId);
+    }
+  }
+}

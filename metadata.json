@@ -1,0 +1,6 @@
+{
+  "name": "الأكاديمية التعليمية",
+  "description": "منصة تعليمية تفاعلية تجمع بين البث المباشر وجروبات النقاش والاختبارات التنافسية وخطط الدراسة الذكية بإدارة كاملة لحسابات المعلم والطالب وولي الأمر.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
